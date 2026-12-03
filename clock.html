@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1b1430">
+<script id="freshCheck">(function(){var V="20261203172057";fetch("version.txt?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.text():""}).then(function(t){t=(t||"").trim();if(!t||t===V)return;var u=new URL(location.href);if(u.searchParams.get("v")===t)return;u.searchParams.set("v",t);location.replace(u.href);}).catch(function(){});})();</script>
 <title>Muffin Time Clock</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -309,7 +310,7 @@ h2{font-family:var(--f-display);font-weight:400;font-size:24px;margin:0 0 4px;le
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="mqtt.min.js"></script>
-<script src="relay.js"></script>
+<script src="relay.js?v=20261203172057"></script>
 <script>
 (() => {
 'use strict';

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script id="freshCheck">(function(){var V="20261203172057";fetch("version.txt?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.text():""}).then(function(t){t=(t||"").trim();if(!t||t===V)return;var u=new URL(location.href);if(u.searchParams.get("v")===t)return;u.searchParams.set("v",t);location.replace(u.href);}).catch(function(){});})();</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1b1430">
 <title>Muffin Time Timers</title>
@@ -62,7 +63,7 @@ a{color:inherit}
         <li>A siren for the last 5 seconds, and an explosion at zero</li>
         <li>Turn start and turn end sounds, plus a "Pulled a card" button that ends your turn</li>
       </ul>
-      <a class="go" href="clock.html">Open the Clock</a>
+      <a class="go" href="clock.html?v=20261203172057">Open the Clock</a>
     </article>
     <article class="card ref">
       <span class="tag">Everything in Clock, plus</span>
@@ -73,7 +74,7 @@ a{color:inherit}
         <li>Card and trap counts for every player, plus a button to call Muffin Time on exactly 10 cards</li>
         <li>A soundboard that plays on every phone, an undo button for the host, and a log of what happened</li>
       </ul>
-      <a class="go" href="referee.html">Open the Referee</a>
+      <a class="go" href="referee.html?v=20261203172057">Open the Referee</a>
     </article>
   </section>
 
