@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1b1430">
-<script id="freshCheck">(function(){var V="20261203173806";fetch("version.txt?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.text():""}).then(function(t){t=(t||"").trim();if(!t||t===V)return;var u=new URL(location.href);if(u.searchParams.get("v")===t)return;u.searchParams.set("v",t);location.replace(u.href);}).catch(function(){});})();</script>
+<script id="freshCheck">(function(){var V="20261203180702";fetch("version.txt?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.text():""}).then(function(t){t=(t||"").trim();if(!t||t===V)return;var u=new URL(location.href);if(u.searchParams.get("v")===t)return;u.searchParams.set("v",t);location.replace(u.href);}).catch(function(){});})();</script>
 <title>Muffin Time Clock</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -310,7 +310,7 @@ h2{font-family:var(--f-display);font-weight:400;font-size:24px;margin:0 0 4px;le
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="mqtt.min.js"></script>
-<script src="relay.js?v=20261203173806"></script>
+<script src="relay.js?v=20261203180702"></script>
 <script>
 (() => {
 'use strict';
@@ -680,13 +680,22 @@ function playBuf(k, at){
 }
 let quietUntil = 0;
 // how the last turn ended -> what this device plays as the next one begins
-function transition(end){
+// mine: the new turn belongs to this phone, so it also plays the "My turn" clip.
+// Every phone hears the pull and turn-end sounds.
+function transition(end, mine){
   const h = end && typeof end === 'object' ? end.h : '';
-  let dur = 0.95;
-  if (h === 'pull') { playBuf('pull', 0); playBuf('turnend', 0.55); playBuf('turnstart', 1.65); dur = 2.6; }
-  else if (h === 'pass' || h === 'next') { playBuf('turnend', 0); playBuf('turnstart', 1.1); dur = 2.05; }
-  else playBuf('turnstart', 0);
+  let dur = 0.95, at = 0;
+  if (h === 'pull') { playBuf('pull', 0); playBuf('turnend', 0.55); at = 1.65; dur = 2.6; }
+  else if (h === 'pass' || h === 'next') { playBuf('turnend', 0); at = 1.1; dur = 2.05; }
+  if (mine) playBuf('turnstart', at); else if (!at) dur = 0;
   quietUntil = Date.now() + dur * 1000;
+}
+// The "My turn" clip plays on the phone whose turn it is. A seat with no phone of its own
+// (added by the host, or its phone is away) gets it on the host's phone instead.
+function turnIsMine(g){
+  const s = g && g.pl && g.pl[g.cur]; if (!s) return false;
+  if (seatHas(s, CID)) return true;
+  return amHost() && (s.nd || !seatOnline(s, onlineIds()));
 }
 let sndTn = null, sndSec = null, sirenTn = null, boomTn = null, firstLook = true;
 function sounds(v){
@@ -695,7 +704,7 @@ function sounds(v){
   if (g.st === 'lobby') { stopSiren(); sndTn = null; firstLook = false; return; }
   const first = firstLook;
   if (firstLook) { firstLook = false; if (g.st === 'up') boomTn = g.tn; }
-  if (g.tn !== sndTn) { sndTn = g.tn; sndSec = null; sirenTn = null; stopSiren(); if (!first) transition(g.end); }
+  if (g.tn !== sndTn) { sndTn = g.tn; sndSec = null; sirenTn = null; stopSiren(); if (!first) transition(g.end, turnIsMine(g)); }
   if (g.st === 'run') {
     const sec = Math.ceil(v.rem / 1000);
     if (sec !== sndSec) sndSec = sec;
@@ -872,7 +881,7 @@ $('#testBtn').addEventListener('click', () => {
   audioInit();
   setTimeout(() => playSiren(0), 1100);
   setTimeout(() => { stopSiren(); boom(); }, 3600);
-  setTimeout(() => transition({ h: 'pull' }), 6600);
+  setTimeout(() => transition({ h: 'pull' }, true), 6600);
 });
 $('#seatList').addEventListener('click', e => {
   const b = e.target.closest('button[data-a]'); if (!b || !amHost()) return;
