@@ -11,17 +11,23 @@
     if (q && /^wss?:\/\//.test(q)) BROKERS = [q];
   } catch (e) {}
   var ALPH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  // Everyone who opens the plain link sits at this table, so a group can just share the site link.
+  var DEFAULT = 'MUFFIN';
+  // Clock and Referee keep separate tables so the two versions never mix.
+  var PAGE = (location.pathname.split('/').pop() || 'index').replace(/\.html$/, '').replace(/[^a-z0-9]/gi, '') || 'index';
 
   function cleanCode(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8); }
   function newCode() { var c = ''; for (var i = 0; i < 5; i++) c += ALPH[Math.floor(Math.random() * ALPH.length)]; return c; }
   function rid() { return Math.random().toString(36).slice(2, 10); }
 
   var code = cleanCode(location.hash.slice(1));
-  if (code.length < 4) { code = newCode(); try { history.replaceState(null, '', '#' + code); } catch (e) { location.hash = code; } }
+  if (code.length < 4) code = DEFAULT;
 
   window.relayTable = {
     get code() { return code; },
-    link: function () { return location.origin + location.pathname + '#' + code; },
+    link: function () { return location.origin + location.pathname + (code === DEFAULT ? '' : '#' + code); },
+    isDefault: function () { return code === DEFAULT; },
+    fresh: newCode,
     clean: cleanCode
   };
 
@@ -36,7 +42,7 @@
       var pubTimer = null, hbTimer = null, pruneTimer = null, giveUpTimer = null;
       var resolved = false;
 
-      function topicFor(id) { return NS + '/' + code + '/p/' + id; }
+      function topicFor(id) { return NS + '/' + PAGE + '/' + code + '/p/' + id; }
       function snapshot() {
         var arr = [];
         peers.forEach(function (x) {
@@ -80,7 +86,7 @@
         });
         client.on('connect', function () {
           everConnected = true; clearTimeout(giveUpTimer);
-          client.subscribe(NS + '/' + code + '/p/+', { qos: 0 }, function () {
+          client.subscribe(NS + '/' + PAGE + '/' + code + '/p/+', { qos: 0 }, function () {
             setConn(true); send();
           });
           if (!resolved) { resolved = true; resolve(api); }
@@ -101,9 +107,9 @@
 
       function setCode(c) {
         c = cleanCode(c); if (c.length < 4 || c === code || !client) return;
-        try { client.publish(topicFor(myId), '', { retain: true, qos: 0 }); client.unsubscribe(NS + '/' + code + '/p/+'); } catch (e) {}
+        try { client.publish(topicFor(myId), '', { retain: true, qos: 0 }); client.unsubscribe(NS + '/' + PAGE + '/' + code + '/p/+'); } catch (e) {}
         code = c;
-        try { history.replaceState(null, '', '#' + code); } catch (e) { location.hash = code; }
+        try { history.replaceState(null, '', code === DEFAULT ? location.pathname + location.search : '#' + code); } catch (e) {}
         peers.clear(); emitPeers();
         client.options.will = { topic: topicFor(myId), payload: '', retain: true, qos: 0 };
         // the last will is fixed per connection, so reconnect to move it to the new table

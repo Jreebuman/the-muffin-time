@@ -7,9 +7,10 @@ A shared turn clock for Muffin Time game nights. Everyone opens the site on thei
 
 ## Playing
 
-1. One person opens a version and joins first. That person is the host.
-2. They tap **Copy invite link** and send it to the group. The link ends in a table code, like `#K7QPM`.
-3. Everyone opens the link and types their name.
+1. Everyone opens the site link on their own phone, picks the same version (Clock or Referee), and types their name.
+2. The first person to join is the host. They set the direction and time, then tap **Start game**.
+
+Everyone who opens the plain link sits at the same table, `MUFFIN`. Clock and Referee have separate tables. If two groups play at once, one of them types a different table code on the name screen and shares the invite link it gives.
 
 Anyone can tap **Leave game** (tap twice to confirm) and they come off the turn order. If the host leaves, the next person to have joined takes over and the clock keeps running.
 
@@ -17,7 +18,7 @@ Anyone can tap **Leave game** (tap twice to confirm) and they come off the turn 
 
 ## How the sync works
 
-There's no server of our own. Each phone posts its state to a free public MQTT relay (`broker.emqx.io`, falling back to `broker.hivemq.com`) under the table code, and the host's phone keeps the official clock. The table code keeps groups apart but isn't a password.
+There's no server of our own. Each phone posts its state to a free public MQTT relay (`broker.emqx.io`, falling back to `broker.hivemq.com`) under the version and table code, and the host's phone keeps the official clock. The table code keeps groups apart but isn't a password.
 
 To test against your own relay, add `?relay=ws://localhost:8899` to the URL.
 

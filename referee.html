@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1b1430">
-<script id="freshCheck">(function(){var V="20261203172057";fetch("version.txt?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.text():""}).then(function(t){t=(t||"").trim();if(!t||t===V)return;var u=new URL(location.href);if(u.searchParams.get("v")===t)return;u.searchParams.set("v",t);location.replace(u.href);}).catch(function(){});})();</script>
+<script id="freshCheck">(function(){var V="20261203173806";fetch("version.txt?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.text():""}).then(function(t){t=(t||"").trim();if(!t||t===V)return;var u=new URL(location.href);if(u.searchParams.get("v")===t)return;u.searchParams.set("v",t);location.replace(u.href);}).catch(function(){});})();</script>
 <title>Muffin Time Referee</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -237,7 +237,7 @@ h2{font-family:var(--f-display);font-weight:400;font-size:24px;margin:0 0 4px;le
           <input id="codeInput" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false">
           <button class="btn" type="button" id="copyLink">Copy invite link</button>
         </div>
-        <p class="note">Everyone with the same code sits at the same table. Send your friends the invite link.</p>
+        <p class="note">Everyone who opens this site sits at table MUFFIN, so just share the site link. For a separate table, type any other code and send that invite link.</p>
       </div>
       <p class="note">Joining also turns on sound for this device.</p>
     </form>
@@ -425,7 +425,7 @@ h2{font-family:var(--f-display);font-weight:400;font-size:24px;margin:0 0 4px;le
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="mqtt.min.js"></script>
-<script src="relay.js?v=20261203172057"></script>
+<script src="relay.js?v=20261203173806"></script>
 <script>
 (() => {
 'use strict';
@@ -1335,8 +1335,15 @@ function showCode(){
 function applyCode(){
   const T = window.relayTable; if (!T || !room || !room.setCode) return;
   const c = T.clean(codeInput.value);
-  if (c.length >= 4 && c !== T.code) room.setCode(c);
+  if (c.length >= 4 && c !== T.code) switchTable(c);
   showCode();
+}
+// Moving to another table: forget the game seen at the old one, or this phone would carry it over.
+function switchTable(c){
+  lastHost = { game: null, at: 0 };
+  if (local) dropHost();
+  seen = {};
+  room.setCode(c);
 }
 async function copyLink(){
   const T = window.relayTable; if (!T) return;
@@ -1349,7 +1356,7 @@ $('#tableBtn').addEventListener('click', copyLink);
 codeInput.addEventListener('change', applyCode);
 window.addEventListener('hashchange', () => {
   const T = window.relayTable; if (!T || !room || !room.setCode) return;
-  const c = T.clean(location.hash.slice(1)); if (c.length >= 4 && c !== T.code) { room.setCode(c); showCode(); }
+  const c = T.clean(location.hash.slice(1)); if (c.length >= 4 && c !== T.code) { switchTable(c); showCode(); }
 });
 setInterval(showCode, 500); showCode();
 
