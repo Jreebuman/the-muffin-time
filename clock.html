@@ -147,6 +147,15 @@ h2{font-family:var(--f-display);font-weight:400;font-size:24px;margin:0 0 4px;le
 @media (prefers-reduced-motion:reduce){
   .ring.danger,.yourturn,.up h1{animation:none}
 }
+.modal{position:fixed;inset:0;z-index:25;background:rgba(10,6,20,.74);display:flex;align-items:flex-end;justify-content:center;padding:16px max(16px,env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+@media (min-width:600px){.modal{align-items:center}}
+.sheet{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:20px;width:min(100%,460px);display:flex;flex-direction:column;gap:12px;max-height:85vh;overflow:auto}
+.sheet .label{margin:4px 0 0}
+.pick{display:flex;flex-wrap:wrap;gap:8px}
+.pick .btn{flex:1 1 140px;min-width:0;overflow-wrap:anywhere}
+.pick .btn[aria-pressed="true"]{background:var(--crust);color:#2a1b00;border-color:transparent}
+.daddy{border-color:var(--crust);color:var(--crust);font-weight:700}
+#leaveBtn.armed{color:var(--hot);border-color:var(--hot)}
 </style>
 
 </head>
@@ -156,6 +165,7 @@ h2{font-family:var(--f-display);font-weight:400;font-size:24px;margin:0 0 4px;le
     <div class="brand"><span class="logo">Muffin Time</span><span class="sub">turn clock</span></div>
     <div class="top-r">
       <span id="conn" class="pill"><i></i><span>Connecting…</span></span>
+      <button id="leaveBtn" class="icon-btn" type="button" hidden>Leave game</button>
       <button id="tableBtn" class="icon-btn" type="button" hidden>Table</button>
       <button id="muteBtn" class="icon-btn" type="button" aria-pressed="false">Sound on</button>
     </div>
@@ -262,7 +272,9 @@ h2{font-family:var(--f-display);font-weight:400;font-size:24px;margin:0 0 4px;le
       <button class="btn berry done" type="button" id="pullBtn">Pulled a card</button>
       <button class="btn" type="button" id="doneBtn">End turn without pulling</button>
     </div>
+    <button class="btn daddy" type="button" id="daddyBtn" hidden>Daddy: merge two players</button>
     <div class="hostbar" id="hostBar" hidden>
+      <div class="controls" id="splitRow" hidden></div>
       <div class="controls">
         <button class="btn" type="button" id="pauseBtn">Pause</button>
         <button class="btn" type="button" id="nextBtn">Next player</button>
@@ -275,6 +287,19 @@ h2{font-family:var(--f-display);font-weight:400;font-size:24px;margin:0 0 4px;le
   </section>
 </div>
 
+<div class="modal" id="daddyModal" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="daddyTitle">
+    <h2 id="daddyTitle">Daddy</h2>
+    <p class="note" id="daddyNote">Pick who joins you. You become one player and share one turn from now on.</p>
+    <div id="daddyByBox" hidden>
+      <p class="label">Who played Daddy</p>
+      <div class="pick" id="daddyBy"></div>
+    </div>
+    <p class="label">Merge with</p>
+    <div class="pick" id="daddyList"></div>
+    <button class="btn" type="button" id="daddyCancel">Cancel</button>
+  </div>
+</div>
 <div class="up" id="upOverlay" hidden>
   <h1>TIME'S UP!</h1>
   <p id="upWho"></p>
@@ -297,6 +322,20 @@ const store = {
 };
 const clone = o => JSON.parse(JSON.stringify(o));
 const cleanName = s => String(s || '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, '').trim().slice(0, 16);
+
+/* seats: one seat per turn; a Daddy merge puts extra players in seat.m */
+const seatHas = (s, cid) => !!s && !!cid && (s.id === cid || (Array.isArray(s.m) && s.m.some(x => x && x.id === cid)));
+function seatName(s){ return s ? [s.n].concat(Array.isArray(s.m) ? s.m.map(x => x && x.n) : []).filter(Boolean).join(' + ') : ''; }
+const seatIds = s => s ? [s.id].concat(Array.isArray(s.m) ? s.m.map(x => x && x.id) : []) : [];
+const seatOnline = (s, on) => seatIds(s).some(id => on.has(id));
+const seatIdx = (g, cid) => g.pl.findIndex(s => seatHas(s, cid));
+function memberRef(g, cid){
+  for (const s of g.pl) {
+    if (s.id === cid) return s;
+    if (Array.isArray(s.m)) { const x = s.m.find(y => y && y.id === cid); if (x) return x; }
+  }
+  return null;
+}
 
 const CID = store.get('mt_cid') || (() => { const c = 'd' + rid(); store.set('mt_cid', c); return c; })();
 
@@ -369,12 +408,13 @@ function becomeHost(){
   const had = !!lastHost.game;
   local = had ? clone(lastHost.game) : newGame();
   if (!Array.isArray(local.pl)) local = newGame();
-  if (local.st === 'run') { local.rem = Math.max(0, local.rem - (Date.now() - lastHost.at)); local.st = 'pause'; }
+  const handoff = !!local.ho; delete local.ho;
+  if (local.st === 'run') { local.rem = Math.max(0, local.rem - (Date.now() - lastHost.at)); if (handoff) endsAt = Date.now() + local.rem; else local.st = 'pause'; }
   if (local.st === 'up') { local.cur = nextIdx(); local.tn++; local.rem = local.secs * 1000; local.st = 'pause'; }
   seen = {};
   for (const p of tablePeers()) if (p.presence.req) seen[p.peer] = p.presence.req.s || 0;
   publish(true);
-  if (had) toast("You're the host now. The clock is paused, press Resume.");
+  if (had) toast(handoff ? "The host left. You're the host now." : "You're the host now. The clock is paused, press Resume.");
 }
 function dropHost(){
   local = null; clearTimeout(autoTimer);
@@ -413,6 +453,40 @@ function timeUp(){
     autoTimer = setTimeout(() => { if (local && local.st === 'up' && local.tn === tn) beginTurn(nextIdx(), 'up'); }, 2800);
   }
 }
+
+function splitSeat(i){
+  const g = local; const s = g.pl[i];
+  if (!s || !Array.isArray(s.m) || !s.m.length) return false;
+  const extra = s.m.filter(Boolean).map(x => Object.assign({ id: x.id, n: x.n }, x.nd ? { nd: 1 } : {}, {}));
+  delete s.m;
+  g.pl.splice(i + 1, 0, ...extra);
+  if (g.cur > i) g.cur += extra.length;
+  return true;
+}
+/* take one player out; returns 'began' when it started the next turn */
+function removePlayer(cid){
+  const g = local; const i = seatIdx(g, cid); if (i < 0) return false;
+  const pe = tablePeers().find(p => p.presence.cid === cid);
+  if (pe) g.gone = (Array.isArray(g.gone) ? g.gone.filter(x => x && x.id !== cid) : []).concat([{ id: cid, j: pe.presence.joinedAt }]).slice(-12);
+  const s = g.pl[i];
+  if (Array.isArray(s.m) && s.m.length) {
+    if (s.id === cid) { const h = s.m.shift(); s.id = h.id; s.n = h.n; if (h.nd) s.nd = 1; else delete s.nd; }
+    else s.m = s.m.filter(x => x && x.id !== cid);
+    if (!s.m.length) delete s.m;
+    return true;
+  }
+  const wasCur = i === g.cur && (g.st === 'run' || g.st === 'pause' || g.st === 'up');
+  g.pl.splice(i, 1);
+  if (!g.pl.length) { clearTimeout(autoTimer); g.st = 'lobby'; g.cur = 0; return true; }
+  if (i < g.cur) g.cur--;
+  if (wasCur) {
+    const n = g.pl.length;
+    const nxt = g.dir === 1 ? i % n : ((i - 1) % n + n) % n;
+    beginTurn(nxt, 'next'); return 'began';
+  }
+  if (g.cur >= g.pl.length) g.cur = 0;
+  return true;
+}
 function act(kind, arg, fromCid){
   if (!local) return;
   const g = local;
@@ -429,16 +503,27 @@ function act(kind, arg, fromCid){
       break;
     }
     case 'first': g.cur = arg; break;
-    case 'remove': {
-      const i = g.pl.findIndex(p => p.id === arg); if (i < 0) return;
-      g.pl.splice(i, 1);
-      if (i < g.cur) g.cur--;
-      if (g.cur >= g.pl.length) g.cur = 0;
-      if (!g.pl.length && g.st !== 'lobby') { g.st = 'lobby'; }
+    case 'remove':
+    case 'leave': {
+      if (kind === 'remove' && fromCid !== CID) return;
+      if (removePlayer(kind === 'leave' ? fromCid : arg) === 'began') return;
       break;
     }
+    case 'daddy': {
+      if (g.st !== 'run' && g.st !== 'pause') return;
+      const ia = seatIdx(g, arg.a), ib = seatIdx(g, arg.b);
+      if (ia < 0 || ib < 0 || ia === ib) return;
+      if (fromCid !== CID && !seatHas(g.pl[ia], fromCid)) return;
+      const A = g.pl[ia], B = g.pl[ib], curId = g.pl[g.cur] && g.pl[g.cur].id;
+      A.m = (Array.isArray(A.m) ? A.m : []).concat([Object.assign({ id: B.id, n: B.n }, B.nd ? { nd: 1 } : {})], Array.isArray(B.m) ? B.m : []);
+      g.pl.splice(ib, 1);
+      const nc = g.pl.findIndex(s => s.id === curId);
+      g.cur = nc >= 0 ? nc : g.pl.indexOf(A);
+      break;
+    }
+    case 'split': { if (fromCid !== CID) return; if (!splitSeat(g.pl.findIndex(s => s.id === arg))) return; break; }
     case 'add': g.pl.push({ id: 'L' + rid(), n: arg, nd: 1 }); break;
-    case 'start': g.tn = 0; beginTurn(g.cur, 'start'); return;
+    case 'start': for (let i = g.pl.length - 1; i >= 0; i--) splitSeat(i); g.gone = []; g.tn = 0; beginTurn(g.cur, 'start'); return;
     case 'pause':
       if (g.st === 'run') { g.rem = remNow(); g.st = 'pause'; }
       else if (g.st === 'pause') { endsAt = Date.now() + g.rem; g.st = 'run'; if (g.rem <= 0) { timeUp(); return; } }
@@ -453,7 +538,7 @@ function act(kind, arg, fromCid){
       if (g.st !== 'run' && g.st !== 'pause') return;
       if (arg !== g.tn) return;
       const cur = g.pl[g.cur];
-      if (!cur || cur.id !== fromCid) return;
+      if (!cur || !seatHas(cur, fromCid)) return;
       beginTurn(nextIdx(), kind); return;
     }
     default: return;
@@ -467,17 +552,21 @@ function hostProcess(){
     const pr = p.presence; const cid = typeof pr.cid === 'string' ? pr.cid.slice(0, 24) : null;
     if (!cid) continue;
     const name = cleanName(pr.name); if (!name) continue;
-    const ex = local.pl.find(x => x.id === cid);
+    const gi = Array.isArray(local.gone) ? local.gone.findIndex(x => x && x.id === cid) : -1;
+    if (gi >= 0) { if (local.gone[gi].j === pr.joinedAt) continue; local.gone.splice(gi, 1); changed = true; }
+    const ex = memberRef(local, cid);
     if (!ex) { local.pl.push({ id: cid, n: name }); changed = true; }
     else if (ex.n !== name) { ex.n = name; changed = true; }
   }
   for (const p of t) {
     if (p.sameTab) continue;
     const q = p.presence.req;
-    if (!q || typeof q !== 'object' || typeof q.s !== 'number') continue;
-    if ((seen[p.peer] || 0) >= q.s) continue;
-    seen[p.peer] = q.s;
-    if (q.k === 'pass' || q.k === 'pull') act(q.k, q.tn, p.presence.cid);
+    if (!q || typeof q !== 'object' || !Array.isArray(q.list)) continue;
+    const last = seen[p.peer] || 0;
+    const fresh = q.list.filter(r => r && typeof r.s === 'number' && r.s > last).sort((a, b) => a.s - b.s);
+    if (!fresh.length) continue;
+    seen[p.peer] = fresh[fresh.length - 1].s;
+    for (const r of fresh) handleReq(r, p.presence.cid);
   }
   if (changed) publish(false);
 }
@@ -488,10 +577,20 @@ setInterval(() => {
 }, 100);
 
 /* follower → host requests ride on my presence */
+let reqQueue = [];
+function handleReq(r, cid){
+  switch (r.k) {
+    case 'pass': case 'pull': act(r.k, r.tn, cid); break;
+    case 'leave': act('leave', null, cid); break;
+    case 'daddy': act('daddy', { a: String(r.a || ''), b: String(r.b || '') }, cid); break;
+  }
+}
 function request(k, extra){
-  if (local) { act(k, extra && extra.arg, CID); return; }
+  if (local) { handleReq(Object.assign({ k }, extra || {}), CID); return; }
   reqSeq++;
-  setPresence({ req: Object.assign({ s: reqSeq, k }, extra || {}) });
+  reqQueue.push(Object.assign({ s: reqSeq, k }, extra || {}));
+  if (reqQueue.length > 6) reqQueue = reqQueue.slice(-6);
+  setPresence({ req: { s: reqSeq, list: reqQueue } });
 }
 
 /* ---------------- view model ---------------- */
@@ -608,7 +707,7 @@ function sounds(v){
 }
 
 /* ---------------- render ---------------- */
-const nameOf = p => p ? p.n : '';
+const nameOf = seatName;
 function renderConn(){
   const el = $('#conn'); const n = tablePeers().length;
   el.className = 'pill ' + (roomMode === 'live' ? 'live' : roomMode === 'solo' ? 'solo' : '');
@@ -625,6 +724,8 @@ function screen(){
 }
 function render(){
   renderConn();
+  $('#leaveBtn').hidden = !me.joined;
+  if (!$('#daddyModal').hidden) renderDaddy();
   const scr = screen();
   $('#scrJoin').hidden = scr !== 'join';
   $('#scrLobby').hidden = scr !== 'lobby';
@@ -663,17 +764,17 @@ function renderLobby(){
   const on = onlineIds();
   ul.innerHTML = g.pl.length ? g.pl.map((p, i) => {
     const tags = [];
-    if (p.id === CID) tags.push('<span class="tag you">you</span>');
-    const hp = hostPeer(); if (hp && hp.presence.cid === p.id) tags.push('<span class="tag host">host</span>');
+    if (seatHas(p, CID)) tags.push('<span class="tag you">you</span>');
+    const hp = hostPeer(); if (hp && seatHas(p, hp.presence.cid)) tags.push('<span class="tag host">host</span>');
     if (p.nd) tags.push('<span class="tag">no phone</span>');
-    else if (!on.has(p.id)) tags.push('<span class="tag away">away</span>');
+    else if (!seatOnline(p, on)) tags.push('<span class="tag away">away</span>');
     if (i === g.cur) tags.push('<span class="tag">goes first</span>');
     const ctl = host ? `<span class="ctl">
         <button class="btn" data-a="first" data-i="${i}" title="Goes first" ${i === g.cur ? 'disabled' : ''}>1st</button>
         <button class="btn" data-a="up" data-i="${i}" aria-label="Move up" ${i === 0 ? 'disabled' : ''}>↑</button>
         <button class="btn" data-a="down" data-i="${i}" aria-label="Move down" ${i === g.pl.length - 1 ? 'disabled' : ''}>↓</button>
         <button class="btn" data-a="rm" data-id="${esc(p.id)}" aria-label="Remove">✕</button></span>` : '';
-    return `<li class="seat${i === g.cur ? ' first' : ''}"><span class="num">${i + 1}</span><span class="nm">${esc(p.n)}</span><span class="tags">${tags.join('')}</span>${ctl}</li>`;
+    return `<li class="seat${i === g.cur ? ' first' : ''}"><span class="num">${i + 1}</span><span class="nm">${esc(seatName(p))}</span><span class="tags">${tags.join('')}</span>${ctl}</li>`;
   }).join('') : '<li class="seat muted">No players yet.</li>';
   $('#dirLR').setAttribute('aria-pressed', String(g.dir === 1));
   $('#dirRL').setAttribute('aria-pressed', String(g.dir === -1));
@@ -690,19 +791,24 @@ function renderGame(){
   const arrow = `<span class="arrow" aria-hidden="true">${g.dir === 1 ? '→' : '←'}</span>`;
   $('#strip').innerHTML = g.pl.map((p, i) => {
     const cls = ['chip']; if (i === g.cur) cls.push('cur'); else if (i === nx) cls.push('nxt');
-    if (!p.nd && !on.has(p.id)) cls.push('away');
-    const lab = i === g.cur ? 'now' : i === nx ? 'next' : (p.id === CID ? 'you' : `seat ${i + 1}`);
-    return `<div class="${cls.join(' ')}"><b>${esc(p.n)}</b><small>${lab}</small></div>`;
+    if (!p.nd && !seatOnline(p, on)) cls.push('away');
+    const lab = i === g.cur ? 'now' : i === nx ? 'next' : (seatHas(p, CID) ? 'you' : `seat ${i + 1}`);
+    return `<div class="${cls.join(' ')}"><b>${esc(seatName(p))}</b><small>${lab}</small></div>`;
   }).join(arrow);
   const curP = g.pl[g.cur];
-  const mine = curP && curP.id === CID;
-  $('#turnOf').innerHTML = curP ? (mine ? 'Your turn' : `<span>${esc(curP.n)}</span>'s turn`) : 'No players';
+  const mine = curP && seatHas(curP, CID);
+  $('#turnOf').innerHTML = curP ? (mine ? 'Your turn' : `<span>${esc(seatName(curP))}</span>'s turn`) : 'No players';
   $('#yourTurn').hidden = !(mine && g.st === 'run');
-  const meta = [`Turn <b>#${g.tn}</b>`, `Next up <b>${esc(nx >= 0 ? g.pl[nx].n : '-')}</b>`, `<b>${g.secs}s</b> each`, g.dir === 1 ? 'Left → Right' : 'Right → Left'];
+  const meta = [`Turn <b>#${g.tn}</b>`, `Next up <b>${esc(nx >= 0 ? seatName(g.pl[nx]) : '-')}</b>`, `<b>${g.secs}s</b> each`, g.dir === 1 ? 'Left → Right' : 'Right → Left'];
   if (g.st === 'pause') meta.unshift('<b style="color:var(--crust)">Paused</b>');
   $('#meta').innerHTML = meta.join('<span aria-hidden="true">·</span>');
   $('#endRow').hidden = !(mine && (g.st === 'run' || g.st === 'pause'));
   $('#doneBtn').disabled = $('#pullBtn').disabled = pendingPass === g.tn;
+  const canDaddy = (g.st === 'run' || g.st === 'pause') && g.pl.length >= 2 && (amHost() || g.pl.some(s => seatHas(s, CID)));
+  $('#daddyBtn').hidden = !canDaddy;
+  const merged = host ? g.pl.filter(s => Array.isArray(s.m) && s.m.length) : [];
+  $('#splitRow').hidden = !merged.length;
+  $('#splitRow').innerHTML = merged.map(s => `<button class="btn small" type="button" data-split="${esc(s.id)}">Split ${esc(seatName(s))}</button>`).join('');
   $('#hostBar').hidden = !host;
   $('#pauseBtn').textContent = g.st === 'run' ? 'Pause' : g.st === 'up' ? 'Start next turn' : 'Resume';
   endArm = false; $('#endBtn').textContent = 'End game';
@@ -731,8 +837,9 @@ setInterval(() => {
   const v = view();
   if (me.joined) sounds(v);
   // re-render when the game structure changed (followers learn of it through presence)
-  const g = v.g; const sig = g ? [g.st, g.tn, g.cur, g.dir, g.secs, g.auto, g.pl.map(p => p.id + p.n).join(',')].join('|') : 'none';
+  const g = v.g; const sig = g ? [g.st, g.tn, g.cur, g.dir, g.secs, g.auto, JSON.stringify(g.pl), JSON.stringify(g.gone || [])].join('|') : 'none';
   if (sig !== lastSig) { lastSig = sig; if (g && pendingPass !== null && g.tn !== pendingPass) pendingPass = null; render(); }
+  if (removedByHost(g)) finishLeave(true);
 }, 80);
 
 /* ---------------- misc ---------------- */
@@ -808,6 +915,91 @@ document.addEventListener('keydown', e => {
   if (e.target.closest('input')) return;
   if (e.code === 'Space' && amHost() && screen() === 'game') { e.preventDefault(); act('pause'); }
 });
+
+/* ---------------- leave game ---------------- */
+let leaving = false, leaveArm = false, leaveT = null;
+function finishLeave(byHost){
+  leaving = false;
+  me.joined = false; me.joinedAt = 0;
+  if (local) { local = null; clearTimeout(autoTimer); }
+  setPresence({ name: null, joinedAt: null, req: null, game: null });
+  reqQueue = [];
+  stopSiren(); closeDaddy();
+  render();
+  toast(byHost ? 'The host took you out of the game.' : 'You left the game.');
+}
+function leaveGame(){
+  if (leaving || !me.joined) return;
+  leaving = true;
+  const g = view().g;
+  if (amHost()) {
+    if (g && seatIdx(g, CID) >= 0) act('leave', null, CID);
+    if (local) { local.ho = 1; publish(false); }
+    setTimeout(() => finishLeave(false), 900);
+    return;
+  }
+  if (!g || seatIdx(g, CID) < 0) { finishLeave(false); return; }
+  request('leave');
+  const t0 = Date.now();
+  const iv = setInterval(() => {
+    const gg = view().g;
+    if (!gg || seatIdx(gg, CID) < 0 || Date.now() - t0 > 3500) { clearInterval(iv); finishLeave(false); }
+  }, 200);
+}
+function removedByHost(g){
+  return me.joined && !leaving && g && seatIdx(g, CID) < 0 && Array.isArray(g.gone) && g.gone.some(x => x && x.id === CID && x.j === me.joinedAt);
+}
+$('#leaveBtn').addEventListener('click', () => {
+  const b = $('#leaveBtn');
+  if (!leaveArm) {
+    leaveArm = true; b.classList.add('armed'); b.textContent = 'Tap again to leave';
+    clearTimeout(leaveT); leaveT = setTimeout(() => { leaveArm = false; b.classList.remove('armed'); b.textContent = 'Leave game'; }, 3000);
+    return;
+  }
+  leaveArm = false; b.classList.remove('armed'); b.textContent = 'Leave game';
+  leaveGame();
+});
+
+/* ---------------- Daddy: merge two players into one seat ---------------- */
+let daddyBy = null;
+function openDaddy(){
+  const g = view().g; if (!g) return;
+  const mySeat = g.pl.find(s => seatHas(s, CID));
+  daddyBy = mySeat ? mySeat.id : (amHost() && g.pl[g.cur] ? g.pl[g.cur].id : null);
+  if (!daddyBy) { toast('Join the game first.'); return; }
+  $('#daddyByBox').hidden = !amHost();
+  renderDaddy();
+  $('#daddyModal').hidden = false;
+}
+function closeDaddy(){ $('#daddyModal').hidden = true; }
+function renderDaddy(){
+  const g = view().g;
+  if (!g || !(g.st === 'run' || g.st === 'pause' || g.st === 'react')) { closeDaddy(); return; }
+  if (!g.pl.some(s => s.id === daddyBy)) { const mine = g.pl.find(s => seatHas(s, CID)); daddyBy = mine ? mine.id : (g.pl[0] || {}).id; }
+  $('#daddyBy').innerHTML = g.pl.map(s => `<button type="button" class="btn small" data-by="${esc(s.id)}" aria-pressed="${s.id === daddyBy}">${esc(seatName(s))}</button>`).join('');
+  const targets = g.pl.filter(s => s.id !== daddyBy);
+  $('#daddyList').innerHTML = targets.length
+    ? targets.map(s => `<button type="button" class="btn" data-with="${esc(s.id)}">${esc(seatName(s))}</button>`).join('')
+    : '<p class="note">Nobody else to merge with.</p>';
+}
+$('#daddyBtn').addEventListener('click', openDaddy);
+$('#daddyCancel').addEventListener('click', closeDaddy);
+$('#daddyModal').addEventListener('click', e => {
+  if (e.target === $('#daddyModal')) { closeDaddy(); return; }
+  const by = e.target.closest('[data-by]');
+  if (by) { daddyBy = by.dataset.by; renderDaddy(); return; }
+  const w = e.target.closest('[data-with]');
+  if (w) {
+    const g = view().g; const a = g && g.pl.find(s => s.id === daddyBy); const b = g && g.pl.find(s => s.id === w.dataset.with);
+    request('daddy', { a: daddyBy, b: w.dataset.with });
+    closeDaddy();
+    if (a && b) toast(`${seatName(a)} + ${seatName(b)} now share one turn`);
+  }
+});
+$('#splitRow').addEventListener('click', e => {
+  const b = e.target.closest('[data-split]'); if (b && amHost()) act('split', b.dataset.split, CID);
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#daddyModal').hidden) closeDaddy(); });
 
 /* ---------------- table code (relay) ---------------- */
 const codeInput = $('#codeInput');

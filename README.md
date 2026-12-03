@@ -11,7 +11,9 @@ A shared turn clock for Muffin Time game nights. Everyone opens the site on thei
 2. They tap **Copy invite link** and send it to the group. The link ends in a table code, like `#K7QPM`.
 3. Everyone opens the link and types their name.
 
-If the host leaves, the next person to have joined takes over, with the clock paused.
+Anyone can tap **Leave game** (tap twice to confirm) and they come off the turn order. If the host leaves, the next person to have joined takes over and the clock keeps running.
+
+**Daddy:** tap the Daddy button and pick a player. You're merged into one seat ("Sam + Alex") that shares one turn, and either of you can end it. The host can split a merged seat, and every new game starts unmerged.
 
 ## How the sync works
 
